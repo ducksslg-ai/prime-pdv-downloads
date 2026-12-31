@@ -1,0 +1,32 @@
+name: Publish verified Prime PDV 18.0.2
+on:
+  push:
+    branches: [main]
+    paths: ['packages/18.0.2/**', '.github/workflows/publish-18-0-2.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Assemble and verify exact homologated installer
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          name=Prime_PDV_18_0_2_Native_AutoUpdate_Setup.exe
+          cat packages/18.0.2/part-*.bin > "dist/$name"
+          printf '%s  %s\n' 'fb925fd3dc94c897b4bc946b809da34943272f21c0575b2b2c8933a81e12dc56' "dist/$name" | sha256sum -c -
+          cp packages/18.0.2/{*.sig,native-public.key,SHA256.txt} dist/
+          test "$(stat -c%s "dist/$name")" = 8319318
+      - name: Publish immutable versioned release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release create v18.0.2 dist/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Prime PDV 18.0.2" --notes "Versão homologada para Windows. Confirmação da atualização ao abrir, backup de segurança e instalação assinada. Código-fonte mantido privado." --latest
