@@ -1,0 +1,22 @@
+name: Verify public Prime PDV 19.0.1 download
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/verify-download-19-0-1.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Download anonymously and check exact SHA256
+        run: |
+          set -euo pipefail
+          url=https://github.com/ducksslg-ai/prime-pdv-downloads/releases/download/v19.0.1
+          curl --fail --location --retry 3 --max-time 90 "$url/Prime_PDV_19_0_1_Native_AutoUpdate_Setup.exe" -o installer.exe
+          test "$(stat -c%s installer.exe)" = 8321202
+          echo '3938edfad2cab5d2f667e90b03963f0eddf26ec53dd5214af3c6af048f4b6cc2  installer.exe' | sha256sum -c -
+          curl --fail --location --retry 3 --max-time 90 "$url/Prime_PDV_19_0_1_Native_AutoUpdate_Setup.exe.sig" -o installer.sig
+          echo 'f9ebaf9af93429e6e4aafc33b8ab55e1caf49300b86dd1b818f9d268fba53bfc  installer.sig' | sha256sum -c -
