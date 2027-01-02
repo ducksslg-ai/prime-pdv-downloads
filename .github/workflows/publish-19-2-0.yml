@@ -1,0 +1,73 @@
+name: Publish verified Prime PDV 19.2.0
+on:
+  push:
+    branches: [main]
+    paths: ['packages/19.2.0/**', '.github/workflows/publish-19-2-0.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Assemble and verify exact homologated installer and public files
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          name=Prime_PDV_19_2_0_Native_AutoUpdate_Setup.exe
+          cat packages/19.2.0/part-*.bin > "dist/$name"
+          cp packages/19.2.0/{*.sig,native-public.key,SHA256.txt} dist/
+          test "$(stat -c%s "dist/$name")" = 8329208
+          cd dist
+          sha256sum -c <<'CHECKS'
+          5004c51d5cf09b395e449878a4c5a0d132f7383c4269598f6a795c7a6182eed8  Prime_PDV_19_2_0_Native_AutoUpdate_Setup.exe
+          851454d4f6e559ab82853a9d4d9402e454f063c15901e9e3b336d278492669f8  Prime_PDV_19_2_0_Native_AutoUpdate_Setup.exe.sig
+          c518a21aa6c29f83c8646adc8d85e41ea085d9d0577359ba36ade0bcd16ce30c  SHA256.txt
+          79d8f707db9605ad228bb65de06cdec924d95201a1237c284655eb86cb2a17c7  native-public.key
+          CHECKS
+      - name: Publish validated versioned release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          existing=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[] | select(.tag_name == "v19.2.0") | {id,draft,name,assets:(.assets|length)}')
+          if [[ -n "$existing" ]]; then echo 'Release already exists; refusing to replace it'; exit 1; fi
+          gh release create v19.2.0 dist/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Prime PDV 19.2.0" --notes "Clientes arquivados, reativação protegida e central de gestão; histórico financeiro preservado. Instalador homologado e assinado. Código-fonte mantido privado." --draft
+          gh release edit v19.2.0 --repo "$GITHUB_REPOSITORY" --draft=false --latest=false
+
+  verify-public:
+    needs: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Download anonymously and verify exact installer and signature
+        run: |
+          set -euo pipefail
+          url=https://github.com/ducksslg-ai/prime-pdv-downloads/releases/download/v19.2.0
+          curl --fail --location --retry 3 --max-time 90 "$url/Prime_PDV_19_2_0_Native_AutoUpdate_Setup.exe" -o installer.exe
+          test "$(stat -c%s installer.exe)" = 8329208
+          echo '5004c51d5cf09b395e449878a4c5a0d132f7383c4269598f6a795c7a6182eed8  installer.exe' | sha256sum -c -
+          curl --fail --location --retry 3 --max-time 90 "$url/Prime_PDV_19_2_0_Native_AutoUpdate_Setup.exe.sig" -o installer.sig
+          echo '851454d4f6e559ab82853a9d4d9402e454f063c15901e9e3b336d278492669f8  installer.sig' | sha256sum -c -
+
+  mark-latest:
+    needs: verify-public
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Mark verified release latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release edit v19.2.0 --repo "$GITHUB_REPOSITORY" --latest
+          test "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" = v19.2.0
